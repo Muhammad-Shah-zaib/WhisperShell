@@ -420,9 +420,9 @@ fn show_overlay(app: &AppHandle) {
             let win_w  = (320.0 * scale) as u32;
             let win_h  = (80.0  * scale) as u32;
             
-            // To mimic CSS "bottom: 15%", we calculate the margin dynamically based on the monitor's height.
+            // To mimic CSS "bottom: 8%", we calculate the margin dynamically based on the monitor's height.
             // This ensures it looks proportionally lifted on ANY screen resolution (4K, 1080p, etc.)
-            let margin = (mon_sz.height as f64 * 0.15) as u32; 
+            let margin = (mon_sz.height as f64 * 0.08) as u32; 
 
             // This math does exactly what CSS `left: 50%; transform: translateX(-50%)` does!
             let x = mon_pos.x + ((mon_sz.width.saturating_sub(win_w)) / 2) as i32;
