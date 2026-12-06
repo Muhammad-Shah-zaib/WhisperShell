@@ -1,5 +1,5 @@
 Name:           whispershell
-Version:        0.1.0
+Version:        0.1.1
 Release:        1%{?dist}
 Summary:        Secure offline voice-to-text dictation overlay for Wayland
 License:        MIT

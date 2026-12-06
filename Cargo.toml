@@ -1,6 +1,6 @@
 [package]
 name = "whispershell"
-version = "0.1.0"
+version = "0.1.1"
 description = "WhisperShell - Local voice dictation daemon"
 authors = ["WhisperShell"]
 homepage = "https://whispershell.tech"
