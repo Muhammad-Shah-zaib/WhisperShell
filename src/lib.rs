@@ -22,6 +22,8 @@ pub enum RecordingState {
     Idle,
     Recording,
     Processing,
+    /// Transcript is done and the overlay is still on screen; becomes Idle once it hides.
+    Finishing,
 }
 
 pub struct AppState {
@@ -444,17 +446,16 @@ fn hide_overlay(app: &AppHandle) {
 // ── Hotkey toggle logic ────────────────────────────────────────────────────
 
 fn handle_hotkey_press(app: &AppHandle, shared_state: Arc<Mutex<AppState>>) {
-    let current_state = {
-        let s = shared_state.lock().unwrap();
-        s.recording_state.clone()
-    };
+    // Every press runs on its own thread, so read and change the state under one lock:
+    // otherwise rapid presses can both see "Recording" (or "Idle") and act twice.
+    let mut s = shared_state.lock().unwrap();
+    let current_state = s.recording_state.clone();
 
     println!("[WhisperShell] 🔔 handle_hotkey_press — state: {:?}", current_state);
 
     match current_state {
         RecordingState::Idle => {
             println!("[WhisperShell] ▶️  Starting recording...");
-            let mut s = shared_state.lock().unwrap();
             let mut recorder = match AudioRecorder::new() {
                 Ok(r) => r,
                 Err(e) => {
@@ -470,27 +471,27 @@ fn handle_hotkey_press(app: &AppHandle, shared_state: Arc<Mutex<AppState>>) {
             }
             s.recorder = Some(recorder);
             s.recording_state = RecordingState::Recording;
+            drop(s);
             let _ = app.emit("state_changed", "Recording");
             show_overlay(app);
         }
 
         RecordingState::Recording => {
             println!("[WhisperShell] ⏹️  Stopping recording — starting transcription...");
-            let audio = {
-                let mut s = shared_state.lock().unwrap();
-                s.recording_state = RecordingState::Processing;
-                let _ = app.emit("state_changed", "Processing");
-                match s.recorder.as_mut() {
-                    Some(rec) => rec.stop_and_get_audio(),
-                    None      => Err("No active recorder".into()),
-                }
+            s.recording_state = RecordingState::Processing;
+            let _ = app.emit("state_changed", "Processing");
+            let audio = match s.recorder.as_mut() {
+                Some(rec) => rec.stop_and_get_audio(),
+                None      => Err("No active recorder".into()),
             };
+            drop(s);
 
             let audio = match audio {
                 Ok(a) => a,
                 Err(e) => {
                     eprintln!("[WhisperShell] Audio stop error: {e}");
                     let _ = app.emit("whisper_error", e.clone());
+                    hide_overlay(app);
                     shared_state.lock().unwrap().recording_state = RecordingState::Idle;
                     let _ = app.emit("state_changed", "Idle");
                     return;
@@ -544,11 +545,16 @@ fn handle_hotkey_press(app: &AppHandle, shared_state: Arc<Mutex<AppState>>) {
                         prune_log_file(&msg_log, history_limit);
                     }
 
-                    // Auto-dismiss overlay after 2 s
+                    // Auto-dismiss overlay after 2 s. Presses are ignored until it has hidden,
+                    // so a stale hide can't close the overlay of a newer recording.
+                    s.recording_state = RecordingState::Finishing;
                     let app_clone = app.clone();
+                    let state_clone = shared_state.clone();
                     std::thread::spawn(move || {
                         std::thread::sleep(Duration::from_secs(2));
                         hide_overlay(&app_clone);
+                        state_clone.lock().unwrap().recording_state = RecordingState::Idle;
+                        let _ = app_clone.emit("state_changed", "Idle");
                     });
                 }
                 Err(e) => {
@@ -566,15 +572,14 @@ fn handle_hotkey_press(app: &AppHandle, shared_state: Arc<Mutex<AppState>>) {
                         }
                         prune_log_file(&err_log, history_limit);
                     }
+                    s.recording_state = RecordingState::Idle;
+                    let _ = app.emit("state_changed", "Idle");
                 }
             }
-
-            s.recording_state = RecordingState::Idle;
-            let _ = app.emit("state_changed", "Idle");
         }
 
-        RecordingState::Processing => {
-            println!("[WhisperShell] Still processing — ignoring hotkey");
+        RecordingState::Processing | RecordingState::Finishing => {
+            println!("[WhisperShell] Still busy ({:?}) — ignoring hotkey", current_state);
         }
     }
 }
