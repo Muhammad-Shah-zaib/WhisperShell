@@ -36,7 +36,7 @@ hound = "3.5"
 whisper-rs = { version = "0.16", features = ["vulkan"] }
 
 # Clipboard write
-arboard = "3"
+arboard = { version = "3", features = ["wayland-data-control"] }
 mouse_position = "0.1.4"
 
 # Networking & Async
