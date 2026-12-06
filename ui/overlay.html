@@ -42,6 +42,14 @@
       transition: all 0.3s ease;
       margin-bottom: 0;
       height: 36px;
+      /* WebKitGTK in a transparent XWayland window (e.g. niri + xwayland-satellite) only repaints
+         damaged areas, so after the window is shown just the animated bars appear and the rest of
+         the pill stays invisible. An imperceptible animation keeps the whole pill repainting. */
+      animation: pill-repaint 1s linear infinite alternate;
+    }
+    @keyframes pill-repaint {
+      from { opacity: 1; }
+      to   { opacity: 0.999; }
     }
 
     /* ── Logo ── */
